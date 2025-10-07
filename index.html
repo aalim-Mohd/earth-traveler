@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Earth Visitor Map</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+        
+        #loginScreen {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1e3a8a, #581c87, #000);
+        }
+        
+        #loginBox {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            width: 400px;
+        }
+        
+        h1 {
+            color: white;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        
+        .subtitle {
+            color: #93c5fd;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        #nameInput {
+            width: 100%;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+            color: white;
+            font-size: 16px;
+            margin-bottom: 20px;
+        }
+        
+        #nameInput::placeholder {
+            color: rgba(255, 255, 255, 0.5);
+        }
+        
+        #nameInput:focus {
+            outline: none;
+            border: 2px solid #60a5fa;
+        }
+        
+        #joinBtn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(to right, #3b82f6, #9333ea);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        #joinBtn:hover {
+            transform: scale(1.05);
+        }
+        
+        #status {
+            color: #fde047;
+            text-align: center;
+            margin-top: 15px;
+            font-size: 14px;
+            min-height: 20px;
+        }
+        
+        .note {
+            color: rgba(255, 255, 255, 0.6);
+            text-align: center;
+            margin-top: 20px;
+            font-size: 12px;
+        }
+        
+        .warning {
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+        
+        .warning-title {
+            color: #fca5a5;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        
+        .warning-text {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        
+        #earthScreen {
+            display: none;
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            background: #000;
+        }
+        
+        #canvas {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .infoBox {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+        
+        #visitorCount {
+            top: 30px;
+            left: 30px;
+        }
+        
+        #visitorCount h2 {
+            font-size: 1.2em;
+            margin-bottom: 10px;
+        }
+        
+        #count {
+            font-size: 2em;
+            color: #93c5fd;
+            font-weight: bold;
+        }
+        
+        .online-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #22c55e;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        #controls {
+            top: 30px;
+            right: 30px;
+            max-width: 250px;
+        }
+        
+        #controls h3 {
+            margin-bottom: 10px;
+        }
+        
+        #controls p {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            margin: 5px 0;
+        }
+        
+        #recentVisitors {
+            bottom: 30px;
+            left: 30px;
+            max-height: 250px;
+            overflow-y: auto;
+            max-width: 350px;
+        }
+        
+        #recentVisitors h3 {
+            margin-bottom: 10px;
+        }
+        
+        .visitor-item {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 14px;
+            padding: 8px;
+            margin: 5px 0;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 5px;
+            border-left: 3px solid #ff3366;
+        }
+        
+        .visitor-coords {
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 12px;
+        }
+        
+        .visitor-time {
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 11px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <div id="loginScreen">
+        <div id="loginBox">
+            <h1>🌍 Earth Visitor Map</h1>
+            <p class="subtitle">Join others around the world</p>
+            <input type="text" id="nameInput" placeholder="Enter your name" />
+            <button id="joinBtn">Join the Globe</button>
+            <p id="status"></p>
+            <p class="note">We'll ask for your location to place you on Earth</p>
+            
+            <div class="warning">
+                <div class="warning-title">⚠️ Firebase Setup Required</div>
+                <div class="warning-text">
+                    This app needs Firebase configuration. Please add your Firebase config in the JavaScript section (line ~280).
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="earthScreen">
+        <div id="canvas"></div>
+        
+        <div class="infoBox" id="visitorCount">
+            <h2><span class="online-indicator"></span>Visitors Online</h2>
+            <div id="count">0</div>
+        </div>
+        
+        <div class="infoBox" id="controls">
+            <h3>Controls</h3>
+            <p>🖱️ Drag to rotate</p>
+            <p>🖱️ Scroll to zoom</p>
+        </div>
+        
+        <div class="infoBox" id="recentVisitors">
+            <h3>Recent Visitors</h3>
+            <div id="visitorList"></div>
+        </div>
+    </div>
+
+    <script>
+        // ===========================================
+        // 🔥 FIREBASE CONFIGURATION
+        // ===========================================
+        // REPLACE THIS WITH YOUR FIREBASE CONFIG
+        // Get it from: Firebase Console > Project Settings > Your Apps
+        
+        const firebaseConfig = {
+            apiKey: "AIzaSyCkbdVxhHbJAn0zbwOff5seCkdbMh6fDvA",
+            authDomain: "earth-visitor-map-39ae7.firebaseapp.com",
+            databaseURL: "https://earth-visitor-map-39ae7-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "earth-visitor-map-39ae7",
+            storageBucket: "earth-visitor-map-39ae7.firebasestorage.app",
+            messagingSenderId: "467619135531",
+            appId: "1:467619135531:web:00c12bc7ba50c772ceaa6e"
+        };
+
+        // Initialize Firebase
+        let database;
+        let firebaseInitialized = false;
+
+        try {
+            firebase.initializeApp(firebaseConfig);
+            database = firebase.database();
+            firebaseInitialized = true;
+            console.log("✅ Firebase initialized successfully!");
+        } catch (error) {
+            console.error("❌ Firebase initialization failed:", error);
+            document.getElementById('status').textContent = "Firebase not configured. Check console.";
+        }
+
+        // ===========================================
+        // VARIABLES
+        // ===========================================
+        const visitors = {};
+        let scene, camera, renderer, earth, atmosphere;
+        let markers = [];
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let currentUserId = null;
+
+        // ===========================================
+        // EVENT LISTENERS
+        // ===========================================
+        document.getElementById('joinBtn').addEventListener('click', handleLogin);
+        document.getElementById('nameInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleLogin();
+        });
+
+        // ===========================================
+        // LOGIN HANDLER
+        // ===========================================
+        function handleLogin() {
+            if (!firebaseInitialized) {
+                document.getElementById('status').textContent = '❌ Firebase not configured. Add your config first!';
+                return;
+            }
+
+            const name = document.getElementById('nameInput').value.trim();
+            
+            if (!name) {
+                document.getElementById('status').textContent = 'Please enter your name';
+                return;
+            }
+            
+            document.getElementById('status').textContent = '📍 Getting your location...';
+            
+            if ('geolocation' in navigator) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const { latitude, longitude } = position.coords;
+                        saveToFirebase(name, latitude, longitude);
+                    },
+                    (error) => {
+                        document.getElementById('status').textContent = '❌ Location access denied. Please enable location.';
+                        console.error('Geolocation error:', error);
+                    }
+                );
+            } else {
+                document.getElementById('status').textContent = '❌ Geolocation not supported.';
+            }
+        }
+
+        // ===========================================
+        // FIREBASE OPERATIONS
+        // ===========================================
+        function saveToFirebase(name, lat, lon) {
+            document.getElementById('status').textContent = '💾 Saving to database...';
+            
+            // Generate unique ID for this user
+            currentUserId = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            
+            const visitorData = {
+                name: name,
+                lat: lat,
+                lon: lon,
+                timestamp: Date.now(),
+                online: true
+            };
+            
+            // Save to Firebase
+            database.ref('visitors/' + currentUserId).set(visitorData)
+                .then(() => {
+                    console.log("✅ Data saved to Firebase!");
+                    document.getElementById('status').textContent = '✅ Welcome to the globe!';
+                    
+                    // Mark user as offline when they leave
+                    database.ref('visitors/' + currentUserId).onDisconnect().update({ online: false });
+                    
+                    showEarth();
+                })
+                .catch((error) => {
+                    console.error("❌ Error saving data:", error);
+                    document.getElementById('status').textContent = '❌ Error saving data. Check console.';
+                });
+        }
+
+        function listenToFirebase() {
+            // Listen for new visitors
+            database.ref('visitors').on('child_added', (snapshot) => {
+                const visitor = snapshot.val();
+                visitor.id = snapshot.key;
+                visitors[snapshot.key] = visitor;
+                updateVisitorDisplay();
+                addMarkers();
+            });
+            
+            // Listen for visitors going offline
+            database.ref('visitors').on('child_changed', (snapshot) => {
+                const visitor = snapshot.val();
+                visitor.id = snapshot.key;
+                visitors[snapshot.key] = visitor;
+                updateVisitorDisplay();
+            });
+            
+            // Listen for removed visitors
+            database.ref('visitors').on('child_removed', (snapshot) => {
+                delete visitors[snapshot.key];
+                updateVisitorDisplay();
+                addMarkers();
+            });
+        }
+
+        // ===========================================
+        // THREE.JS SETUP
+        // ===========================================
+        function showEarth() {
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('earthScreen').style.display = 'block';
+            initThreeJS();
+            listenToFirebase();
+        }
+
+        function initThreeJS() {
+            // Scene
+            scene = new THREE.Scene();
+            
+            // Camera
+            camera = new THREE.PerspectiveCamera(
+                75,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            camera.position.z = 3;
+            
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setClearColor(0x000000, 1);
+            document.getElementById('canvas').appendChild(renderer.domElement);
+            
+            // Earth
+            const earthGeometry = new THREE.SphereGeometry(1, 64, 64);
+            const earthMaterial = new THREE.MeshPhongMaterial({
+                map: createEarthTexture(),
+            });
+            earth = new THREE.Mesh(earthGeometry, earthMaterial);
+            scene.add(earth);
+            
+            // Atmosphere
+            const atmosphereGeometry = new THREE.SphereGeometry(1.05, 64, 64);
+            const atmosphereMaterial = new THREE.MeshBasicMaterial({
+                color: 0x4444ff,
+                transparent: true,
+                opacity: 0.2,
+                side: THREE.BackSide
+            });
+            atmosphere = new THREE.Mesh(atmosphereGeometry, atmosphereMaterial);
+            scene.add(atmosphere);
+            
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(5, 3, 5);
+            scene.add(directionalLight);
+            
+            // Stars
+            const starsGeometry = new THREE.BufferGeometry();
+            const starPositions = [];
+            for (let i = 0; i < 2000; i++) {
+                starPositions.push(
+                    (Math.random() - 0.5) * 100,
+                    (Math.random() - 0.5) * 100,
+                    (Math.random() - 0.5) * 100
+                );
+            }
+            starsGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+            const starsMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.1 });
+            const stars = new THREE.Points(starsGeometry, starsMaterial);
+            scene.add(stars);
+            
+            // Animation
+            animate();
+            
+            // Controls
+            renderer.domElement.addEventListener('mousedown', onMouseDown);
+            renderer.domElement.addEventListener('mousemove', onMouseMove);
+            renderer.domElement.addEventListener('mouseup', onMouseUp);
+            renderer.domElement.addEventListener('wheel', onWheel);
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createEarthTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 2048;
+            canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+            
+            // Ocean
+            ctx.fillStyle = '#0066cc';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Continents
+            ctx.fillStyle = '#228B22';
+            ctx.fillRect(200, 200, 400, 300); // North America
+            ctx.fillRect(400, 500, 250, 400); // South America
+            ctx.fillRect(900, 180, 200, 150); // Europe
+            ctx.fillRect(950, 350, 300, 450); // Africa
+            ctx.fillRect(1200, 150, 600, 400); // Asia
+            ctx.fillRect(1500, 650, 250, 200); // Australia
+            
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // ===========================================
+        // MARKERS
+        // ===========================================
+        function addMarkers() {
+            // Clear old markers
+            markers.forEach(marker => scene.remove(marker));
+            markers = [];
+            
+            const visitorArray = Object.values(visitors).filter(v => v.online);
+            
+            visitorArray.forEach(visitor => {
+                const position = latLonToVector3(visitor.lat, visitor.lon, 1.02);
+                
+                // Marker color based on if it's current user
+                const isCurrentUser = visitor.id === currentUserId;
+                const markerColor = isCurrentUser ? 0x00ff00 : 0xff3366;
+                
+                // Marker
+                const markerGeometry = new THREE.SphereGeometry(0.02, 16, 16);
+                const markerMaterial = new THREE.MeshBasicMaterial({ color: markerColor });
+                const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+                marker.position.copy(position);
+                scene.add(marker);
+                markers.push(marker);
+                
+                // Glow
+                const glowGeometry = new THREE.SphereGeometry(0.03, 16, 16);
+                const glowMaterial = new THREE.MeshBasicMaterial({
+                    color: markerColor,
+                    transparent: true,
+                    opacity: 0.3
+                });
+                const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+                glow.position.copy(position);
+                scene.add(glow);
+                markers.push(glow);
+                
+                // Text label
+                const sprite = createTextSprite(visitor.name, isCurrentUser);
+                const labelPos = position.clone().multiplyScalar(1.15);
+                sprite.position.copy(labelPos);
+                scene.add(sprite);
+                markers.push(sprite);
+            });
+            
+            // Animate to current user's location on first load
+            if (currentUserId && visitors[currentUserId]) {
+                const me = visitors[currentUserId];
+                const targetPos = latLonToVector3(me.lat, me.lon, 3);
+                animateCameraTo(targetPos);
+            }
+        }
+
+        function createTextSprite(text, isCurrentUser = false) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 256;
+            canvas.height = 64;
+            
+            // Background color based on if it's current user
+            ctx.fillStyle = isCurrentUser ? 'rgba(0, 200, 0, 0.8)' : 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.font = 'Bold 24px Arial';
+            ctx.fillStyle = 'white';
+            ctx.textAlign = 'center';
+            ctx.fillText(text, 128, 40);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.SpriteMaterial({ map: texture });
+            const sprite = new THREE.Sprite(material);
+            sprite.scale.set(0.5, 0.125, 1);
+            
+            return sprite;
+        }
+
+        function latLonToVector3(lat, lon, radius) {
+            const phi = (90 - lat) * (Math.PI / 180);
+            const theta = (lon + 180) * (Math.PI / 180);
+            
+            const x = -(radius * Math.sin(phi) * Math.cos(theta));
+            const z = radius * Math.sin(phi) * Math.sin(theta);
+            const y = radius * Math.cos(phi);
+            
+            return new THREE.Vector3(x, y, z);
+        }
+
+        function animateCameraTo(targetPosition) {
+            const startPosition = camera.position.clone();
+            const duration = 2000;
+            const startTime = Date.now();
+            
+            function animateCamera() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                
+                camera.position.lerpVectors(startPosition, targetPosition, eased);
+                camera.lookAt(0, 0, 0);
+                
+                if (progress < 1) {
+                    requestAnimationFrame(animateCamera);
+                }
+            }
+            animateCamera();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            earth.rotation.y += 0.001;
+            atmosphere.rotation.y += 0.001;
+            renderer.render(scene, camera);
+        }
+
+        // ===========================================
+        // UI UPDATES
+        // ===========================================
+        function updateVisitorDisplay() {
+            const onlineVisitors = Object.values(visitors).filter(v => v.online);
+            document.getElementById('count').textContent = onlineVisitors.length;
+            
+            const visitorList = document.getElementById('visitorList');
+            visitorList.innerHTML = '';
+            
+            // Sort by timestamp (newest first)
+            const sortedVisitors = onlineVisitors.sort((a, b) => b.timestamp - a.timestamp);
+            
+            sortedVisitors.slice(0, 10).forEach(v => {
+                const item = document.createElement('div');
+                item.className = 'visitor-item';
+                
+                const isMe = v.id === currentUserId;
+                const emoji = isMe ? '👤' : '📍';
+                const label = isMe ? ' (You)' : '';
+                const timeAgo = getTimeAgo(v.timestamp);
+                
+                item.innerHTML = `
+                    ${emoji} <strong>${v.name}${label}</strong><br>
+                    <span class="visitor-coords">${v.lat.toFixed(2)}°, ${v.lon.toFixed(2)}°</span><br>
+                    <span class="visitor-time">${timeAgo}</span>
+                `;
+                visitorList.appendChild(item);
+            });
+        }
+
+        function getTimeAgo(timestamp) {
+            const seconds = Math.floor((Date.now() - timestamp) / 1000);
+            
+            if (seconds < 60) return 'Just now';
+            if (seconds < 3600) return Math.floor(seconds / 60) + ' min ago';
+            if (seconds < 86400) return Math.floor(seconds / 3600) + ' hours ago';
+            return Math.floor(seconds / 86400) + ' days ago';
+        }
+
+        // ===========================================
+        // MOUSE CONTROLS
+        // ===========================================
+        function onMouseDown(e) {
+            isDragging = true;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        }
+
+        function onMouseMove(e) {
+            if (isDragging) {
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+                
+                earth.rotation.y += deltaX * 0.005;
+                earth.rotation.x += deltaY * 0.005;
+                
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            }
+        }
+
+        function onMouseUp() {
+            isDragging = false;
+        }
+
+        function onWheel(e) {
+            e.preventDefault();
+            camera.position.z += e.deltaY * 0.001;
+            camera.position.z = Math.max(1.5, Math.min(5, camera.position.z));
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+    </script>
+</body>
+</html>
